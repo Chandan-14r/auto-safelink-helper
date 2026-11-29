@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Auto Safelink Helper
 // @namespace    https://github.com/Chandan-14r/auto-safelink-helper
-// @version      2.15
-// @description  Strict safelink-only auto-helper: cleans ad overlays, keeps timers active in background tabs, and auto-clicks safelink buttons with 1x default speed.
+// @version      3.0
+// @description  Comprehensive safelink auto-helper: cleans ad overlays, keeps timers active in background tabs, pauses on CAPTCHAs, and auto-clicks safelink buttons across shortener templates.
 // @author       Chandan-14r
 // @license      MIT
 // @match        *://*/*
@@ -15,8 +15,8 @@
   'use strict';
 
   var DEFAULT_SPEED = 1;
-  var SPEED_KEY = '__t3x_spd_v28';
-  var SITE_KEY = '__t3x_site_v215';
+  var SPEED_KEY = '__t3x_spd_v30';
+  var SITE_KEY = '__t3x_site_v30';
   var BLOCK_KEY = '__t3x_block';
   var KNOWN_HOSTS = /(^|\.)(pipefitter\.in|sarkariresultus\.com|vipshort\.(link|in|net)|viplink\.(in|net)|short\.vip|shrinkme\.io|gplinks\.co|shortzy\.net|financeyogi\.net|arolink\.in|vplink\.in)$/i;
 
@@ -64,6 +64,7 @@
       Object.defineProperty(document, 'visibilityState', { get: function () { return 'visible'; }, configurable: true });
     } catch (e) {}
     document.hasFocus = function () { return true; };
+
     function stopVis(e) { e.stopImmediatePropagation(); }
     window.addEventListener('visibilitychange', stopVis, true);
     document.addEventListener('visibilitychange', stopVis, true);
@@ -93,7 +94,7 @@
     });
     document.addEventListener('__t3x_allow_nav', function () {
       allowNav = true;
-      origSetTimeout.call(window, function () { allowNav = false; }, 800);
+      origSetTimeout.call(window, function () { allowNav = false; }, 900);
     });
 
     window.setInterval = function (fn, delay) {
@@ -171,23 +172,64 @@
     injectMainEngine(DEFAULT_SPEED, SPEED_KEY);
   }
 
-  // ─── DETECTION HELPERS ───────────────────────────────────────────────────────
-  var SCROLL_TEXTS    = ["TAB SCROLL DOWN", "TAP SCROLL DOWN", "SCROLL DOWN AND CLICK"];
-  var CONT_SAFE_TEXTS = ["CLICK HERE TO CONTINUE", "TAP HERE TO CONTINUE", "CONTINUE TO LINK"];
-  var CONT_TEXTS      = ["CLICK HERE TO CONTINUE", "TAP HERE TO CONTINUE", "CONTINUE TO LINK", "CONTINUE"];
-  var ROBOT_TEXTS     = ["I'M NOT ROBOT", "I AM NOT ROBOT", "IM NOT ROBOT", "NOT A ROBOT", "SAYA BUKAN ROBOT"];
-  var DUAL_TEXTS      = ["DUAL TAP", "DOUBLE TAP", "DOUBLE CLICK", "TAP 2X", "2X TAP", "KLIK 2X", "KLIK 1X", "GENERATE LINK", "CLICK 2X", "CLICK 2 TIMES"];
-  var DL_TEXTS        = ["LINK DOWNLOAD", "DOWNLOAD LINK"];
-  var NEXT_SAFE_TEXTS = ["GO TO LINK - CLICK OPEN", "GO TO LINK", "MENUJU LINK", "BUKA LINK"];
-  var NEXT_TEXTS      = ["GO TO LINK - CLICK OPEN", "GO TO LINK", "CLICK OPEN", "GET LINK", "MENUJU LINK", "BUKA LINK", "OPEN LINK", "VISIT LINK"];
-  var CLOSE_TEXTS     = ["CLOSE", "CLOSE AD", "SKIP", "SKIP AD", "TUTUP", "X", "\u00D7"];
+  // ─── DETECTION PATTERNS ──────────────────────────────────────────────────────
+  var SCROLL_SAFE_TEXTS = [
+    "TAB SCROLL DOWN", "TAP SCROLL DOWN", "SCROLL DOWN AND CLICK",
+    "SCROLL DOWN TO CONTINUE", "CLICK TO SCROLL", "TAP TO SCROLL",
+    "SCROLL TO LINK", "SCROLL FOR LINK"
+  ];
+  var SCROLL_TEXTS = SCROLL_SAFE_TEXTS.concat(["SCROLL DOWN"]);
+
+  var CONT_SAFE_TEXTS = [
+    "CLICK HERE TO CONTINUE", "TAP HERE TO CONTINUE", "CONTINUE TO LINK",
+    "PROCEED TO LINK", "CLICK TO CONTINUE", "TAP TO CONTINUE"
+  ];
+  var CONT_TEXTS = CONT_SAFE_TEXTS.concat(["NEXT STEP", "NEXT PAGE", "PROCEED", "LANJUTKAN", "LANJUT", "CONTINUE"]);
+
+  // Non-CAPTCHA Blogger/WP template button labels (real CAPTCHAs are paused by hasCaptcha)
+  var ROBOT_TEXTS = ["I'M NOT ROBOT", "I AM NOT ROBOT", "IM NOT ROBOT", "NOT A ROBOT", "SAYA BUKAN ROBOT"];
+
+  var DUAL_TEXTS = [
+    "DUAL TAP", "DOUBLE TAP", "DOUBLE CLICK", "TAP 2X", "2X TAP",
+    "KLIK 2X", "KLIK 1X", "CLICK 2X", "CLICK 2 TIMES", "2X CLICK",
+    "TAP TWICE", "CLICK TWICE", "GENERATE DOWNLOAD LINK", "CREATE DOWNLOAD LINK", "GENERATE LINK"
+  ];
+
+  var DL_TEXTS = ["LINK DOWNLOAD", "DOWNLOAD LINK", "DIRECT DOWNLOAD", "FAST DOWNLOAD", "DOWNLOAD FILE", "DOWNLOAD NOW"];
+
+  var NEXT_SAFE_TEXTS = [
+    "GO TO LINK - CLICK OPEN", "GO TO LINK", "GO TO DESTINATION",
+    "MENUJU LINK", "BUKA LINK", "TAKE ME THERE", "UNLOCK LINK"
+  ];
+  var NEXT_TEXTS = NEXT_SAFE_TEXTS.concat(["CLICK OPEN", "GET LINK", "OPEN LINK", "VISIT LINK", "GET URL"]);
+
+  var CLOSE_TEXTS = ["CLOSE", "CLOSE AD", "SKIP", "SKIP AD", "TUTUP", "X", "\u00D7"];
+
   var SAFELINK_IDS = [
     'ce-time', 'link1s-time', 'tp-time', 'ce-wait1', 'startCountdownBtn',
     'btn6', 'btn7', 'cross-snp2', 'tp-snp2',
-    'generate-btn', 'generatelink', 'gotolink', 'yuidea', 'btn-robot', 'notrobot'
+    'generate-btn', 'generatelink', 'gotolink', 'yuidea', 'btn-robot', 'notrobot',
+    'wpsafe-generate', 'wpsafe-link', 'go-link', 'getlink', 'get-link', 'final-link'
   ];
-  var SAFELINK_SELECTORS = '.generate-img, .safelink-btn, .btn-safelink, .btn-robot, .klik2x, .get-link, a.get-link, #generate-btn, #generatelink, #gotolink, #yuidea';
+  var SAFELINK_SELECTORS = [
+    '.generate-img', '.generate-link', '.safelink-btn', '.btn-safelink',
+    '.btn-robot', '.klik2x', '.get-link', 'a.get-link', '.wpsafe-link',
+    '#generate-btn', '#generatelink', '#gotolink', '#yuidea',
+    '#wpsafe-generate', '#wpsafe-link', '#go-link', '#getlink', '#get-link', '#final-link'
+  ].join(', ');
 
+  var VERIFY_STEP_IDS = ['startCountdownBtn', 'btn6', 'verifyBtn', 'btn-verify', 'verify'];
+  var CONTINUE_STEP_IDS = [
+    'btn7', 'cross-snp2', 'tp-snp2', 'gotolink', 'showlink',
+    'go-link', 'btn-continue', 'continueBtn', 'skip-btn', 'skip_btn'
+  ];
+  var FINAL_LINK_SELECTORS = [
+    'a.get-link', 'button.get-link', '.get-link a', 'a#getlink', 'a#get-link', 'a#get_link', 'a.getlink',
+    '#wpsafe-link a', '#wpsafe-link button', '.wpsafe-link a', 'a.wpsafe-link',
+    'a#final-link', 'a#go-link', 'button#final-link', 'button#go-link'
+  ].join(', ');
+
+  // Multi-word safelink image patterns (avoids false positives on normal web app assets)
   var ROBOT_IMG_WORDS = ['im-not-robot', 'im_not_robot', 'imnotrobot', 'not-a-robot', 'not_a_robot', 'not-robot', 'not_robot', 'notrobot', 'bukan-robot', 'bukan_robot'];
   var KLIK_IMG_WORDS  = ['klik-2x', 'klik_2x', 'klik2x', 'click-2x', 'click_2x', 'generate-link', 'generate_link', 'generatelink', 'dual-tap', 'dual_tap', 'gotolink'];
   var DL_IMG_WORDS    = ['link-download', 'link_download', 'linkdownload', 'download-link', 'download_link', 'btn-download'];
@@ -201,6 +243,16 @@
     'iframe[src*="doubleclick"]', 'iframe[src*="googlesyndication"]', 'iframe[src*="safeframe"]',
     'div[id^="google_rewarded"]'
   ].join(',');
+
+  var CAPTCHA_SELECTORS = [
+    'iframe[src*="recaptcha"]', 'iframe[src*="hcaptcha"]',
+    'iframe[src*="challenges.cloudflare.com"]', 'iframe[src*="arkoselabs"]',
+    'iframe[src*="funcaptcha"]', 'iframe[title*="challenge" i]',
+    '.cf-turnstile', '.g-recaptcha', '.h-captcha', 'altcha-widget',
+    '#challenge-form', '#cf-please-wait', '[data-sitekey]'
+  ].join(',');
+
+  var OVERLAY_HINT_SELECTOR = 'body > div, body > section, body > aside, [id*="overlay" i], [class*="overlay" i], [id*="modal" i], [class*="modal" i], [id*="popup" i], [class*="popup" i], [id*="vignette" i], [class*="vignette" i]';
 
   function matchesAny(str, words) {
     var s = (str || '').toLowerCase();
@@ -229,7 +281,7 @@
     if (el.disabled || el.classList.contains('disabled') || el.getAttribute('aria-disabled') === 'true') return false;
     if (getComputedStyle(el).pointerEvents === 'none') return false;
     var txt = (el.textContent || el.value || '').toUpperCase().replace(/\s+/g, ' ').trim();
-    if (/PLEASE\s*WAIT|GETTING\s*LINK|TUNGGU/.test(txt)) return false;
+    if (/PLEASE\s*WAIT|GETTING\s*LINK|TUNGGU|GENERATING/.test(txt)) return false;
     if (requireRealHrefForAnchor && el.tagName === 'A' && !el.hasAttribute('onclick')) {
       return isHrefReady(el.getAttribute('href'));
     }
@@ -246,8 +298,12 @@
     ].join(' ');
   }
 
+  function isExcludedNode(el) {
+    return !!(el.closest && el.closest('#__t3x_hud, header, nav, footer, ins, [id^="div-gpt-ad"], [id^="google_ads"], [id^="aswift"]'));
+  }
+
   function isExcludedImg(img, meta) {
-    if (img.closest && img.closest('#__t3x_hud, header, nav, footer, ins, [id*="div-gpt-ad"], [id^="google_ads"], [id^="aswift"]')) return true;
+    if (isExcludedNode(img)) return true;
     return matchesAny(meta, EXCLUDE_WORDS);
   }
 
@@ -292,8 +348,9 @@
 
     for (var i = 0; i < els.length; i++) {
       var el = els[i];
-      if (el.id === '__t3x_hud' || (el.closest && el.closest('#__t3x_hud, ins, [id^="div-gpt-ad"], [id^="google_ads"], [id^="aswift"]'))) continue;
+      if (el.id === '__t3x_hud' || isExcludedNode(el)) continue;
       if (skipSet && skipSet.has(el)) continue;
+      if (el.children && el.children.length > 4) continue;
 
       var raw = el.tagName === 'IMG' ? (el.alt || el.title || '') : (el.value || el.textContent || '');
       var txt = raw.toUpperCase().replace(/\s+/g, ' ').trim();
@@ -329,6 +386,17 @@
     return best;
   }
 
+  function findFirstVisibleById(ids, skipSet, requireEnabled) {
+    for (var i = 0; i < ids.length; i++) {
+      var el = document.getElementById(ids[i]);
+      if (!el || (skipSet && skipSet.has(el))) continue;
+      if (requireEnabled ? isButtonEnabled(el, false) : isVis(el)) {
+        return { el: el, id: ids[i] };
+      }
+    }
+    return null;
+  }
+
   function isBlogSafelinkEnv() {
     return !!document.querySelector('img[src*="blogger.googleusercontent.com"], img[src*="bp.blogspot.com"], link[href*="wp-content"], .post-body, .entry-content');
   }
@@ -339,7 +407,7 @@
       if (document.getElementById(SAFELINK_IDS[i])) return true;
     }
     if (
-      findButtonByTexts(SCROLL_TEXTS, false) ||
+      findButtonByTexts(SCROLL_SAFE_TEXTS, false) ||
       findButtonByTexts(CONT_SAFE_TEXTS, false) ||
       findButtonByTexts(ROBOT_TEXTS, false) ||
       findButtonByTexts(DUAL_TEXTS, false) ||
@@ -384,15 +452,15 @@
     var style = document.createElement('style');
     style.textContent = [
       '#gcont,#adOverlay,#ggd-container,#gads,#overcn,#block-cont-1,#loading-container,#blocks-code,#blockcont,#contntblock,#continue1,#bottmtxt,.ad-container,.code-block-2,.gAd,.gCn,[id^="div-gpt-ad"],[id^="google_ads"],[id^="aswift"],ins.adsbygoogle,.adsbygoogle,[data-ad-slot],[data-ad-client],iframe[id^="google_ads"],iframe[name^="google_ads"],iframe[id^="aswift"],iframe[src*="doubleclick"],iframe[src*="googlesyndication"],iframe[src*="safeframe"],div[id^="google_rewarded"]{display:none!important;visibility:hidden!important;height:0!important;min-height:0!important;pointer-events:none!important;}',
-      '#ce-wait1,#btn6,#btn7,#btn1,#startCountdownBtn,.get-link,a.get-link{filter:none!important;pointer-events:auto!important;opacity:1!important;}',
-      '#__t3x_hud{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:2147483647;display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 24px);padding:8px 12px;border-radius:12px;background:#0f172a;color:#f8fafc;border:1px solid #334155;box-shadow:0 10px 28px rgba(0,0,0,0.45);font:600 13px/1.3 system-ui,-apple-system,sans-serif;box-sizing:border-box;}',
+      '#ce-wait1,#btn6,#btn7,#btn1,#startCountdownBtn,.get-link,a.get-link,#wpsafe-link{filter:none!important;pointer-events:auto!important;opacity:1!important;}',
+      '#__t3x_hud{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:2147483647;display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 24px);padding:8px 12px;border-radius:12px;background:#0f172a;color:#f8fafc;border:1px solid #334155;box-shadow:0 10px 28px rgba(0,0,0,0.45);font:600 13px/1.3 system-ui,-apple-system,sans-serif;box-sizing:border-box;}',
       '#__t3x_status{color:#38bdf8;white-space:nowrap;}',
       '.__t3x_pills{display:inline-flex;gap:4px;align-items:center;}',
       '.__t3x_btn{appearance:none;border:1px solid #334155;background:#1e293b;color:#e2e8f0;border-radius:8px;padding:4px 9px;font:700 12px/1.2 system-ui,sans-serif;cursor:pointer;transition:transform 0.12s ease-out,background-color 0.15s ease-out,border-color 0.15s ease-out;}',
       '.__t3x_btn:active{transform:scale(0.96);}',
       '.__t3x_btn:focus-visible{outline:2px solid #38bdf8;outline-offset:2px;}',
       '.__t3x_btn[aria-pressed="true"]{background:#0284c7;border-color:#38bdf8;color:#fff;}',
-      '.__t3x_off{background:#334155;color:#cbd5e1;padding:4px 8px;}',
+      '.__t3x_ctrl{background:#334155;color:#cbd5e1;padding:4px 8px;}',
       '@media (prefers-reduced-motion:reduce){.__t3x_btn{transition:none;}}'
     ].join('\n');
     (document.head || document.documentElement).appendChild(style);
@@ -414,6 +482,7 @@
       btn.type = 'button';
       btn.className = '__t3x_btn';
       btn.textContent = spd + 'x';
+      btn.dataset.spd = String(spd);
       btn.setAttribute('aria-pressed', spd === activeSpeed ? 'true' : 'false');
       btn.addEventListener('click', function () {
         try {
@@ -430,13 +499,28 @@
           b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
         });
       });
-      btn.dataset.spd = String(spd);
       pills.appendChild(btn);
     });
 
+    var paused = false;
+    var pauseBtn = document.createElement('button');
+    pauseBtn.type = 'button';
+    pauseBtn.className = '__t3x_btn __t3x_ctrl';
+    pauseBtn.textContent = '\u23F8';
+    pauseBtn.title = 'Pause/Resume auto-clicking';
+    pauseBtn.setAttribute('aria-label', 'Pause or resume auto-clicking');
+    pauseBtn.setAttribute('aria-pressed', 'false');
+    pauseBtn.addEventListener('click', function () {
+      paused = !paused;
+      pauseBtn.textContent = paused ? '\u25B6' : '\u23F8';
+      pauseBtn.setAttribute('aria-pressed', paused ? 'true' : 'false');
+      if (paused) setStatus('Paused');
+    });
+    pills.appendChild(pauseBtn);
+
     var disableBtn = document.createElement('button');
     disableBtn.type = 'button';
-    disableBtn.className = '__t3x_btn __t3x_off';
+    disableBtn.className = '__t3x_btn __t3x_ctrl';
     disableBtn.textContent = '\u2715';
     disableBtn.title = 'Disable helper on this site';
     disableBtn.setAttribute('aria-label', 'Disable helper on this site');
@@ -446,7 +530,12 @@
     hud.appendChild(pills);
     (document.body || document.documentElement).appendChild(hud);
 
-    function killAds() {
+    function setStatus(msg) {
+      statusEl.textContent = msg;
+      document.title = '[' + msg + '] ' + baseTitle;
+    }
+
+    function killAds(scanPrompts) {
       try {
         var uw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
         if (uw.googletag && uw.googletag.destroySlots) uw.googletag.destroySlots();
@@ -456,6 +545,7 @@
         if (el.id !== '__t3x_hud') el.remove();
       });
 
+      if (!scanPrompts) return;
       var promptEls = document.querySelectorAll('div, span, p, b, strong, font, h1, h2, h3, h4');
       for (var i = 0; i < promptEls.length; i++) {
         var pe = promptEls[i];
@@ -469,34 +559,38 @@
       }
     }
 
-    killAds();
+    killAds(true);
 
+    // Pause automation immediately when real CAPTCHA / anti-bot challenges appear
     function hasCaptcha() {
-      var sels = ['iframe[src*="recaptcha"]','iframe[src*="hcaptcha"]','iframe[src*="challenges.cloudflare.com"]','.cf-turnstile','.g-recaptcha','.h-captcha'];
-      for (var i = 0; i < sels.length; i++) {
-        var el = document.querySelector(sels[i]);
-        if (el && isVis(el)) return true;
+      var els = document.querySelectorAll(CAPTCHA_SELECTORS);
+      for (var i = 0; i < els.length; i++) {
+        if (isVis(els[i])) return true;
       }
-      return false;
-    }
-
-    function setStatus(msg) {
-      statusEl.textContent = msg;
-      document.title = '[' + msg + '] ' + baseTitle;
+      var humanChallenge = findButtonByTexts(['VERIFY YOU ARE HUMAN', 'VERIFY THAT YOU ARE A HUMAN'], false);
+      return !!(humanChallenge && isVis(humanChallenge));
     }
 
     function getClickTarget(el) {
       if (!el) return el;
       var wrapper = el.closest ? el.closest('a, button, [onclick], [role="button"]') : null;
-      return wrapper || el;
+      if (wrapper) return wrapper;
+      if (/^(DIV|SPAN|P|LABEL)$/.test(el.tagName)) {
+        var inner = el.querySelector('a, button, input[type="button"], input[type="submit"]');
+        if (inner) return inner;
+      }
+      return el;
     }
 
     function triggerRealClick(el, sendDblClick) {
       var target = getClickTarget(el);
       var b1 = document.getElementById('btn1');
       if (b1) b1.target = '_self';
+
       var anchor = target.closest ? target.closest('a') : null;
       if (anchor) anchor.target = '_self';
+      var form = target.closest ? target.closest('form') : null;
+      if (form) form.target = '_self';
       target.removeAttribute('target');
 
       ['mousedown', 'mouseup', 'click'].forEach(function (type) {
@@ -529,6 +623,7 @@
 
     var clicked = Object.create(null);
     var clickedNodes = new WeakSet();
+    var lastActionAt = 0;
 
     function markClicked(el) {
       if (!el) return;
@@ -537,15 +632,21 @@
       if (t) clickedNodes.add(t);
     }
 
-    function clickOnce(el, key, label, isContinue) {
-      if (!el || (key && clicked[key])) return false;
-      if (key) clicked[key] = true;
+    function triggerStep(el, opts) {
+      opts = opts || {};
+      if (!el || (opts.key && clicked[opts.key])) return false;
+      if (clickedNodes.has(el)) return false;
+
+      if (opts.key) clicked[opts.key] = true;
       markClicked(el);
-      setStatus(label);
+      lastActionAt = Date.now();
+      setStatus(opts.label || 'Clicking...');
       el.scrollIntoView({ behavior: 'auto', block: 'center' });
-      if (isContinue) document.dispatchEvent(new CustomEvent('__t3x_allow_nav'));
-      triggerRealClick(el, false);
-      if (isContinue) {
+
+      if (opts.allowNav) document.dispatchEvent(new CustomEvent('__t3x_allow_nav'));
+      triggerRealClick(el, !!opts.dblClick);
+
+      if (opts.allowNav && !opts.dblClick) {
         var anchor = el.closest ? el.closest('a') : null;
         var b1 = document.getElementById('btn1');
         var fallbackHref =
@@ -559,8 +660,8 @@
     function isSafeOverlayToClose(el) {
       if (!el || el === document.body || el === document.documentElement || el.id === '__t3x_hud') return false;
       if (el.contains && el.contains(hud)) return false;
-      if (el.querySelector('#__t3x_hud, #startCountdownBtn, #btn6, #btn7, #btn1, #ce-time, #tp-time, #link1s-time, .get-link')) return false;
-      if (el.querySelector('iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="challenges.cloudflare.com"], .cf-turnstile, .g-recaptcha')) return false;
+      if (el.querySelector('#__t3x_hud, #startCountdownBtn, #btn6, #btn7, #btn1, #ce-time, #tp-time, #link1s-time, .get-link, #wpsafe-link')) return false;
+      if (el.querySelector(CAPTCHA_SELECTORS)) return false;
       return true;
     }
 
@@ -577,14 +678,13 @@
 
       var vw = window.innerWidth || 1000;
       var vh = window.innerHeight || 700;
-      var divs = document.querySelectorAll('div, section, aside');
-      for (var j = 0; j < divs.length; j++) {
-        var ov = divs[j];
+      var candidates = document.querySelectorAll(OVERLAY_HINT_SELECTOR);
+      for (var j = 0; j < candidates.length; j++) {
+        var ov = candidates[j];
         if (!isVis(ov) || !isSafeOverlayToClose(ov)) continue;
         var st = getComputedStyle(ov);
         if (st.position !== 'fixed') continue;
-        var z = Number(st.zIndex) || 0;
-        if (z < 900) continue;
+        if ((Number(st.zIndex) || 0) < 900) continue;
         var rect = ov.getBoundingClientRect();
         if (rect.width < vw * 0.5 || rect.height < vh * 0.45) continue;
 
@@ -620,91 +720,126 @@
       return false;
     }
 
+    function readTimerText() {
+      var tEl =
+        document.getElementById('ce-time') ||
+        document.getElementById('link1s-time') ||
+        document.getElementById('tp-time') ||
+        document.getElementById('timer') ||
+        document.getElementById('countdown');
+      if (!tEl) {
+        var cd = document.querySelector('[id*="countdown"], [class*="countdown"], .timer span');
+        if (cd && (!cd.children || cd.children.length <= 1)) tEl = cd;
+      }
+      if (!tEl) return null;
+      if (tEl.id === 'tp-time') tEl.style.display = 'inline-block';
+      var raw = (tEl.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!raw || raw.length > 20 || !/\d/.test(raw)) return null;
+      return raw;
+    }
+
     var shapeRobotDone = false;
     var shapeKlikDone = false;
     var klikDone = false;
     var allowShapeFallback = KNOWN_HOSTS.test(location.hostname) || isBlogSafelinkEnv();
+    var tickCount = 0;
 
     var iv = setInterval(function () {
+      tickCount++;
+      var doHeavyScan = tickCount % 3 === 1;
+
+      killAds(doHeavyScan);
+      if (doHeavyScan) closeAdOverlays();
+
+      if (paused) return;
+
       if (hasCaptcha()) {
         setStatus('CAPTCHA — solve manually');
         return;
       }
 
-      killAds();
-      closeAdOverlays();
+      var waitBox = document.getElementById('ce-wait1');
+      if (waitBox && !isVis(waitBox)) waitBox.style.display = 'block';
 
-      var scrollEl = findButtonByTexts(SCROLL_TEXTS, false, clickedNodes);
-      if (scrollEl && isVis(scrollEl)) {
-        markClicked(scrollEl);
-        setStatus('Clicking Tab Scroll Down...');
-        scrollEl.scrollIntoView({ behavior: 'auto', block: 'center' });
-        triggerRealClick(scrollEl, false);
-        return;
-      }
+      if (Date.now() - lastActionAt < 500) return;
 
+      // 0. Scroll / Reveal buttons (bare "SCROLL DOWN" requires an actual interactive button/link)
+      var scrollEl =
+        findButtonByTexts(SCROLL_SAFE_TEXTS, false, clickedNodes) ||
+        findButtonByTexts(SCROLL_TEXTS, true, clickedNodes);
+      if (scrollEl && isVis(scrollEl) && triggerStep(scrollEl, { label: 'Clicking Scroll Down...' })) return;
+
+      // 1. Non-CAPTCHA Blogger/WP template robot button
       var explicitRobot =
         findButtonByTexts(ROBOT_TEXTS, false, clickedNodes) ||
         document.getElementById('btn-robot') ||
         document.getElementById('notrobot') ||
+        document.getElementById('human-btn') ||
         document.querySelector('.btn-robot') ||
         findImgTarget(ROBOT_IMG_WORDS, false, clickedNodes);
+      if (explicitRobot && isVis(explicitRobot) && triggerStep(explicitRobot, { label: "Clicking I'M NOT ROBOT..." })) return;
 
-      if (explicitRobot && isVis(explicitRobot) && !clickedNodes.has(explicitRobot)) {
-        markClicked(explicitRobot);
-        setStatus("Clicking I'M NOT ROBOT...");
-        explicitRobot.scrollIntoView({ behavior: 'auto', block: 'center' });
-        triggerRealClick(explicitRobot, false);
-        return;
-      }
-
+      // 2. Dual Tap / Klik 2x / Generate Link (checked BEFORE Go To Link)
       var explicitDual =
         findButtonByTexts(DUAL_TEXTS, false, clickedNodes) ||
         document.getElementById('generate-btn') ||
         document.getElementById('generatelink') ||
-        document.querySelector('.generate-img, .safelink-btn, .klik2x') ||
+        document.getElementById('btn-generate') ||
+        document.getElementById('wpsafe-generate') ||
+        document.querySelector('.generate-img, .generate-link, .safelink-btn, .klik2x') ||
         findImgTarget(KLIK_IMG_WORDS, false, clickedNodes);
-
-      if (explicitDual && isVis(explicitDual) && !clickedNodes.has(explicitDual)) {
+      if (explicitDual && isButtonEnabled(explicitDual, false)) {
         klikDone = true;
-        markClicked(explicitDual);
-        setStatus('Dual-tapping button...');
-        explicitDual.scrollIntoView({ behavior: 'auto', block: 'center' });
-        document.dispatchEvent(new CustomEvent('__t3x_allow_nav'));
-        triggerRealClick(explicitDual, true);
-        return;
+        if (triggerStep(explicitDual, { label: 'Dual-tapping button...', allowNav: true, dblClick: true })) return;
       }
 
+      // 3. Explicit Download Link buttons (text or img)
       var dlEl =
         findButtonByTexts(DL_TEXTS, false, clickedNodes) ||
         findImgTarget(DL_IMG_WORDS, false, clickedNodes);
-      if (dlEl && isVis(dlEl) && !clickedNodes.has(dlEl)) {
-        clickOnce(dlEl, null, 'Clicking LINK DOWNLOAD...', true);
+      if (dlEl && isButtonEnabled(dlEl, false) && triggerStep(dlEl, { label: 'Clicking Download Link...', allowNav: true })) return;
+
+      // 4. Final destination selectors (AdLinkFly .get-link / WP Safelink #wpsafe-link a / #getlink)
+      var finalEl = document.querySelector(FINAL_LINK_SELECTORS);
+      if (finalEl && !clickedNodes.has(finalEl) && isButtonEnabled(finalEl, true)) {
+        triggerStep(finalEl, { key: 'final_selector', label: 'Opening Get Link...', allowNav: true });
         return;
       }
 
-      var adLinkEl = document.querySelector('a.get-link, button.get-link, .get-link');
-      if (adLinkEl && !clickedNodes.has(adLinkEl) && isButtonEnabled(adLinkEl, true)) {
-        clearInterval(iv);
-        clickOnce(adLinkEl, 'get_link', 'Opening Get Link...', true);
+      // 5. Explicit "GO TO LINK - CLICK OPEN" / "GO TO LINK" / "OPEN LINK"
+      var nextEl =
+        findButtonByTexts(NEXT_SAFE_TEXTS, false, clickedNodes, DUAL_TEXTS) ||
+        findButtonByTexts(NEXT_TEXTS, true, clickedNodes, DUAL_TEXTS);
+      if (nextEl && isButtonEnabled(nextEl, false) && triggerStep(nextEl, { label: 'Clicking Go To Link...', allowNav: true })) return;
+
+      // 6. Standard named Verify & Continue IDs (pipefitter.in / VPLink / AroLink / WP Safelink)
+      var verifyHit = findFirstVisibleById(VERIFY_STEP_IDS, clickedNodes, true);
+      if (verifyHit && triggerStep(verifyHit.el, { key: verifyHit.id, label: 'Verifying...' })) return;
+
+      var contHit = findFirstVisibleById(CONTINUE_STEP_IDS, clickedNodes, true);
+      if (contHit) {
+        triggerStep(contHit.el, { key: contHit.id, label: 'Next...', allowNav: true });
         return;
       }
 
-      var nextEl = findButtonByTexts(NEXT_TEXTS, false, clickedNodes, DUAL_TEXTS);
-      if (nextEl && !clickedNodes.has(nextEl) && isButtonEnabled(nextEl, false)) {
-        clickOnce(nextEl, null, 'Clicking Go To Link...', true);
+      var b1 = document.getElementById('btn1');
+      if (b1 && !clickedNodes.has(b1) && isButtonEnabled(b1, true)) {
+        triggerStep(b1, { key: 'btn1', label: 'Next...', allowNav: true });
         return;
       }
 
+      // 7. Generic "Click here to continue" / "Continue" (bare "Continue" requires interactive button/link)
+      var contBtn =
+        findButtonByTexts(CONT_SAFE_TEXTS, false, clickedNodes) ||
+        findButtonByTexts(CONT_TEXTS, true, clickedNodes);
+      if (contBtn && isButtonEnabled(contBtn, false) && triggerStep(contBtn, { label: 'Clicking Continue...', allowNav: true })) return;
+
+      // 8. Fallback for textless button-shaped <img>s on blog/known safelink pages
       if (allowShapeFallback && !shapeRobotDone) {
         var shapeRobot = findImgTarget(null, true, clickedNodes);
         if (shapeRobot && isVis(shapeRobot)) {
           shapeRobotDone = true;
-          markClicked(shapeRobot);
-          setStatus('Clicking button image...');
-          shapeRobot.scrollIntoView({ behavior: 'auto', block: 'center' });
-          triggerRealClick(shapeRobot, false);
-          return;
+          if (triggerStep(shapeRobot, { label: 'Clicking button image...' })) return;
         }
       }
       if (allowShapeFallback && !shapeKlikDone) {
@@ -712,64 +847,23 @@
         if (shapeKlik && isVis(shapeKlik)) {
           shapeKlikDone = true;
           klikDone = true;
-          markClicked(shapeKlik);
-          setStatus('Dual-tapping button image...');
-          shapeKlik.scrollIntoView({ behavior: 'auto', block: 'center' });
-          document.dispatchEvent(new CustomEvent('__t3x_allow_nav'));
-          triggerRealClick(shapeKlik, true);
-          return;
+          if (triggerStep(shapeKlik, { label: 'Dual-tapping button image...', allowNav: true, dblClick: true })) return;
         }
       }
 
-      var waitBox = document.getElementById('ce-wait1');
-      if (waitBox && !isVis(waitBox)) waitBox.style.display = 'block';
-
-      var sBtn = document.getElementById('startCountdownBtn');
-      if (isVis(sBtn) && !sBtn.disabled && clickOnce(sBtn, 'start', 'Starting timer...', false)) return;
-
-      var vBtn = document.getElementById('btn6');
-      if (isVis(vBtn) && clickOnce(vBtn, 'btn6', 'Verify...', false)) return;
-
-      var contIds = ['btn7', 'cross-snp2', 'tp-snp2', 'gotolink', 'showlink'];
-      for (var i = 0; i < contIds.length; i++) {
-        var cBtn = document.getElementById(contIds[i]);
-        if (isVis(cBtn) && !clickedNodes.has(cBtn)) {
-          clearInterval(iv);
-          clickOnce(cBtn, contIds[i], 'Next...', true);
-          return;
-        }
-      }
-
-      var b1 = document.getElementById('btn1');
-      if (isVis(b1) && !clickedNodes.has(b1) && isHrefReady(b1.getAttribute('href'))) {
-        clearInterval(iv);
-        clickOnce(b1, 'btn1', 'Next...', true);
-        return;
-      }
-
-      var contBtn = findButtonByTexts(CONT_TEXTS, false, clickedNodes);
-      if (contBtn && !clickedNodes.has(contBtn) && isButtonEnabled(contBtn, false)) {
-        clickOnce(contBtn, null, 'Clicking Continue...', true);
-        return;
-      }
-
+      // 9. Post-dual-tap unlocked anchor fallback
       if (klikDone) {
-        var linkEl = document.querySelector('a[href][class*="btn"],a[href][id*="link"],a[href][class*="download"],a[href][class*="get"]');
+        var linkEl = document.querySelector('a[href][class*="btn"],a[href][id*="link"],a[href][class*="download"],a[href][class*="get"],a[href][class*="go"]');
         if (linkEl && !clickedNodes.has(linkEl) && isButtonEnabled(linkEl, true)) {
-          clearInterval(iv);
-          clickOnce(linkEl, 'final_link', 'Opening link...', true);
+          triggerStep(linkEl, { key: 'final_link', label: 'Opening link...', allowNav: true });
           return;
         }
       }
 
-      var tEl =
-        document.getElementById('ce-time') ||
-        document.getElementById('link1s-time') ||
-        document.getElementById('tp-time') ||
-        document.getElementById('timer');
-      if (tEl) {
-        if (tEl.id === 'tp-time') tEl.style.display = 'inline-block';
-        setStatus('Ads Removed | Timer: ' + tEl.textContent.trim() + 's');
+      // 10. Live countdown readout
+      var secs = readTimerText();
+      if (secs !== null) {
+        setStatus('Ads Removed | Timer: ' + secs + (/s$/i.test(secs) ? '' : 's'));
       }
     }, 400);
 
