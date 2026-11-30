@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Auto Safelink Helper
 // @namespace    https://github.com/Chandan-14r/auto-safelink-helper
-// @version      3.0
-// @description  Comprehensive safelink auto-helper: cleans ad overlays, keeps timers active in background tabs, pauses on CAPTCHAs, and auto-clicks safelink buttons across shortener templates.
+// @version      3.1
+// @description  Comprehensive safelink auto-helper: cleans ad & clickjack overlays, neutralizes anti-adblock traps, traverses Shadow DOM, keeps timers active in background tabs, and pauses on CAPTCHAs.
 // @author       Chandan-14r
 // @license      MIT
 // @match        *://*/*
@@ -128,6 +128,10 @@
     };
     window.alert = function () {};
     window.sendAdData = function () {};
+    window.canRunAds = true;
+    window.isAdBlockActive = false;
+    window.adBlockDetected = false;
+    window.adblock = false;
 
     try {
       if (window.googletag && window.googletag.destroySlots) window.googletag.destroySlots();
@@ -174,32 +178,35 @@
 
   // ─── DETECTION PATTERNS ──────────────────────────────────────────────────────
   var SCROLL_SAFE_TEXTS = [
-    "TAB SCROLL DOWN", "TAP SCROLL DOWN", "SCROLL DOWN AND CLICK",
-    "SCROLL DOWN TO CONTINUE", "CLICK TO SCROLL", "TAP TO SCROLL",
-    "SCROLL TO LINK", "SCROLL FOR LINK"
+    "TAB SCROLL DOWN", "TAP SCROLL DOWN", "SCROLL DOWN AND CLICK CONTINUE",
+    "SCROLL DOWN AND CLICK", "SCROLL DOWN TO GET LINK", "SCROLL DOWN TO CONTINUE",
+    "CLICK TO SCROLL", "TAP TO SCROLL", "SCROLL TO LINK", "SCROLL FOR LINK"
   ];
   var SCROLL_TEXTS = SCROLL_SAFE_TEXTS.concat(["SCROLL DOWN"]);
 
   var CONT_SAFE_TEXTS = [
     "CLICK HERE TO CONTINUE", "TAP HERE TO CONTINUE", "CONTINUE TO LINK",
-    "PROCEED TO LINK", "CLICK TO CONTINUE", "TAP TO CONTINUE"
+    "CONTINUE TO DESTINATION", "PROCEED TO LINK", "CLICK TO CONTINUE",
+    "TAP TO CONTINUE", "CLICK TO PROCEED", "PROCEED NOW"
   ];
-  var CONT_TEXTS = CONT_SAFE_TEXTS.concat(["NEXT STEP", "NEXT PAGE", "PROCEED", "LANJUTKAN", "LANJUT", "CONTINUE"]);
+  var CONT_TEXTS = CONT_SAFE_TEXTS.concat(["NEXT STEP", "NEXT PAGE", "PROCEED", "LANJUTKAN", "LANJUT", "CONTINUAR", "CONTINUE"]);
 
   // Non-CAPTCHA Blogger/WP template button labels (real CAPTCHAs are paused by hasCaptcha)
   var ROBOT_TEXTS = ["I'M NOT ROBOT", "I AM NOT ROBOT", "IM NOT ROBOT", "NOT A ROBOT", "SAYA BUKAN ROBOT"];
 
   var DUAL_TEXTS = [
-    "DUAL TAP", "DOUBLE TAP", "DOUBLE CLICK", "TAP 2X", "2X TAP",
-    "KLIK 2X", "KLIK 1X", "CLICK 2X", "CLICK 2 TIMES", "2X CLICK",
-    "TAP TWICE", "CLICK TWICE", "GENERATE DOWNLOAD LINK", "CREATE DOWNLOAD LINK", "GENERATE LINK"
+    "DUAL TAP", "DOUBLE TAP", "DOUBLE CLICK", "TAP 2X", "2X TAP", "TAP 2 TIMES",
+    "KLIK 2X", "KLIK 2X UNTUK MELANJUTKAN", "KLIK 1X", "CLICK 2X TO CONTINUE",
+    "CLICK 2X", "CLICK 2 TIMES", "2X CLICK", "TAP TWICE", "CLICK TWICE",
+    "GENERATE DOWNLOAD LINK", "CREATE DOWNLOAD LINK", "GENERATE FINAL LINK", "GENERATE LINK"
   ];
 
-  var DL_TEXTS = ["LINK DOWNLOAD", "DOWNLOAD LINK", "DIRECT DOWNLOAD", "FAST DOWNLOAD", "DOWNLOAD FILE", "DOWNLOAD NOW"];
+  var DL_TEXTS = ["LINK DOWNLOAD", "DOWNLOAD LINK", "GET DOWNLOAD LINK", "DIRECT DOWNLOAD", "FAST DOWNLOAD", "DOWNLOAD FILE", "DOWNLOAD NOW"];
 
   var NEXT_SAFE_TEXTS = [
     "GO TO LINK - CLICK OPEN", "GO TO LINK", "GO TO DESTINATION",
-    "MENUJU LINK", "BUKA LINK", "TAKE ME THERE", "UNLOCK LINK"
+    "MENUJU LINK", "BUKA LINK", "TAKE ME THERE", "UNLOCK LINK",
+    "OBTENER ENLACE", "IR AL ENLACE", "IR AL LINK", "VER ENLACE"
   ];
   var NEXT_TEXTS = NEXT_SAFE_TEXTS.concat(["CLICK OPEN", "GET LINK", "OPEN LINK", "VISIT LINK", "GET URL"]);
 
@@ -252,7 +259,37 @@
     '#challenge-form', '#cf-please-wait', '[data-sitekey]'
   ].join(',');
 
-  var OVERLAY_HINT_SELECTOR = 'body > div, body > section, body > aside, [id*="overlay" i], [class*="overlay" i], [id*="modal" i], [class*="modal" i], [id*="popup" i], [class*="popup" i], [id*="vignette" i], [class*="vignette" i]';
+  var OVERLAY_HINT_SELECTOR = 'body > div, body > section, body > aside, body > a, [id*="overlay" i], [class*="overlay" i], [id*="modal" i], [class*="modal" i], [id*="popup" i], [class*="popup" i], [id*="vignette" i], [class*="vignette" i], [id*="adblock" i], [class*="adblock" i]';
+
+  var cachedShadowRoots = [];
+  var lastShadowScanAt = 0;
+
+  function refreshShadowRoots(force) {
+    var now = Date.now();
+    if (!force && now - lastShadowScanAt < 2000) return cachedShadowRoots;
+    lastShadowScanAt = now;
+    var roots = [];
+    try {
+      var all = document.querySelectorAll('*');
+      for (var i = 0; i < all.length; i++) {
+        if (all[i].shadowRoot) roots.push(all[i].shadowRoot);
+      }
+    } catch (e) {}
+    cachedShadowRoots = roots;
+    return roots;
+  }
+
+  function queryAllDeep(selector) {
+    var res = Array.prototype.slice.call(document.querySelectorAll(selector));
+    var roots = refreshShadowRoots(false);
+    for (var i = 0; i < roots.length; i++) {
+      try {
+        var sub = roots[i].querySelectorAll(selector);
+        for (var j = 0; j < sub.length; j++) res.push(sub[j]);
+      } catch (e) {}
+    }
+    return res;
+  }
 
   function matchesAny(str, words) {
     var s = (str || '').toLowerCase();
@@ -276,6 +313,16 @@
     return !!h && h !== '#' && h.indexOf('javascript:') !== 0;
   }
 
+  function getDataHref(el) {
+    if (!el || !el.getAttribute) return '';
+    var attrs = ['data-href', 'data-url', 'data-link'];
+    for (var i = 0; i < attrs.length; i++) {
+      var v = el.getAttribute(attrs[i]);
+      if (isHrefReady(v) && /^https?:\/\//i.test(v.trim())) return v.trim();
+    }
+    return '';
+  }
+
   function isButtonEnabled(el, requireRealHrefForAnchor) {
     if (!el || !isVis(el)) return false;
     if (el.disabled || el.classList.contains('disabled') || el.getAttribute('aria-disabled') === 'true') return false;
@@ -283,7 +330,7 @@
     var txt = (el.textContent || el.value || '').toUpperCase().replace(/\s+/g, ' ').trim();
     if (/PLEASE\s*WAIT|GETTING\s*LINK|TUNGGU|GENERATING/.test(txt)) return false;
     if (requireRealHrefForAnchor && el.tagName === 'A' && !el.hasAttribute('onclick')) {
-      return isHrefReady(el.getAttribute('href'));
+      return isHrefReady(el.getAttribute('href')) || !!getDataHref(el);
     }
     return true;
   }
@@ -320,7 +367,7 @@
   }
 
   function findImgTarget(words, allowShapeFallback, skipSet) {
-    var imgs = document.querySelectorAll('img');
+    var imgs = queryAllDeep('img');
     var shapeCandidate = null;
     for (var i = 0; i < imgs.length; i++) {
       var img = imgs[i];
@@ -343,7 +390,7 @@
     var selector = requireInteractive
       ? 'button,a,input[type="button"],input[type="submit"],[role="button"],[onclick]'
       : 'button,a,input[type="button"],input[type="submit"],[role="button"],[onclick],div,span,p,label,img';
-    var els = document.querySelectorAll(selector);
+    var els = queryAllDeep(selector);
     var best = null;
 
     for (var i = 0; i < els.length; i++) {
@@ -454,21 +501,31 @@
       '#gcont,#adOverlay,#ggd-container,#gads,#overcn,#block-cont-1,#loading-container,#blocks-code,#blockcont,#contntblock,#continue1,#bottmtxt,.ad-container,.code-block-2,.gAd,.gCn,[id^="div-gpt-ad"],[id^="google_ads"],[id^="aswift"],ins.adsbygoogle,.adsbygoogle,[data-ad-slot],[data-ad-client],iframe[id^="google_ads"],iframe[name^="google_ads"],iframe[id^="aswift"],iframe[src*="doubleclick"],iframe[src*="googlesyndication"],iframe[src*="safeframe"],div[id^="google_rewarded"]{display:none!important;visibility:hidden!important;height:0!important;min-height:0!important;pointer-events:none!important;}',
       '#ce-wait1,#btn6,#btn7,#btn1,#startCountdownBtn,.get-link,a.get-link,#wpsafe-link{filter:none!important;pointer-events:auto!important;opacity:1!important;}',
       '#__t3x_hud{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:2147483647;display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 24px);padding:8px 12px;border-radius:12px;background:#0f172a;color:#f8fafc;border:1px solid #334155;box-shadow:0 10px 28px rgba(0,0,0,0.45);font:600 13px/1.3 system-ui,-apple-system,sans-serif;box-sizing:border-box;}',
+      '#__t3x_dot{width:8px;height:8px;border-radius:999px;background:#38bdf8;flex-shrink:0;transition:background-color 0.2s ease-out;}',
+      '#__t3x_hud[data-tone="warn"] #__t3x_dot{background:#f59e0b;}',
+      '#__t3x_hud[data-tone="ok"] #__t3x_dot{background:#10b981;}',
       '#__t3x_status{color:#38bdf8;white-space:nowrap;}',
+      '#__t3x_hud[data-tone="warn"] #__t3x_status{color:#fbbf24;}',
+      '#__t3x_hud[data-tone="ok"] #__t3x_status{color:#34d399;}',
       '.__t3x_pills{display:inline-flex;gap:4px;align-items:center;}',
       '.__t3x_btn{appearance:none;border:1px solid #334155;background:#1e293b;color:#e2e8f0;border-radius:8px;padding:4px 9px;font:700 12px/1.2 system-ui,sans-serif;cursor:pointer;transition:transform 0.12s ease-out,background-color 0.15s ease-out,border-color 0.15s ease-out;}',
       '.__t3x_btn:active{transform:scale(0.96);}',
       '.__t3x_btn:focus-visible{outline:2px solid #38bdf8;outline-offset:2px;}',
       '.__t3x_btn[aria-pressed="true"]{background:#0284c7;border-color:#38bdf8;color:#fff;}',
       '.__t3x_ctrl{background:#334155;color:#cbd5e1;padding:4px 8px;}',
-      '@media (prefers-reduced-motion:reduce){.__t3x_btn{transition:none;}}'
+      '@media (prefers-reduced-motion:reduce){.__t3x_btn,#__t3x_dot{transition:none;}}'
     ].join('\n');
     (document.head || document.documentElement).appendChild(style);
 
     var hud = document.createElement('div');
     hud.id = '__t3x_hud';
+    hud.dataset.tone = 'info';
     hud.setAttribute('role', 'region');
     hud.setAttribute('aria-label', 'Safelink helper controls');
+
+    var dotEl = document.createElement('span');
+    dotEl.id = '__t3x_dot';
+    dotEl.setAttribute('aria-hidden', 'true');
 
     var statusEl = document.createElement('span');
     statusEl.id = '__t3x_status';
@@ -507,16 +564,25 @@
     pauseBtn.type = 'button';
     pauseBtn.className = '__t3x_btn __t3x_ctrl';
     pauseBtn.textContent = '\u23F8';
-    pauseBtn.title = 'Pause/Resume auto-clicking';
+    pauseBtn.title = 'Pause/Resume auto-clicking (Alt+P)';
     pauseBtn.setAttribute('aria-label', 'Pause or resume auto-clicking');
     pauseBtn.setAttribute('aria-pressed', 'false');
-    pauseBtn.addEventListener('click', function () {
+    function togglePause() {
       paused = !paused;
       pauseBtn.textContent = paused ? '\u25B6' : '\u23F8';
       pauseBtn.setAttribute('aria-pressed', paused ? 'true' : 'false');
-      if (paused) setStatus('Paused');
-    });
+      setStatus(paused ? 'Paused (Alt+P)' : 'Resumed', paused ? 'warn' : 'info');
+    }
+    pauseBtn.addEventListener('click', togglePause);
     pills.appendChild(pauseBtn);
+
+    function onHotKey(e) {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && String(e.key).toLowerCase() === 'p') {
+        e.preventDefault();
+        togglePause();
+      }
+    }
+    document.addEventListener('keydown', onHotKey, true);
 
     var disableBtn = document.createElement('button');
     disableBtn.type = 'button';
@@ -526,12 +592,14 @@
     disableBtn.setAttribute('aria-label', 'Disable helper on this site');
     pills.appendChild(disableBtn);
 
+    hud.appendChild(dotEl);
     hud.appendChild(statusEl);
     hud.appendChild(pills);
     (document.body || document.documentElement).appendChild(hud);
 
-    function setStatus(msg) {
+    function setStatus(msg, tone) {
       statusEl.textContent = msg;
+      hud.dataset.tone = tone || 'info';
       document.title = '[' + msg + '] ' + baseTitle;
     }
 
@@ -563,7 +631,7 @@
 
     // Pause automation immediately when real CAPTCHA / anti-bot challenges appear
     function hasCaptcha() {
-      var els = document.querySelectorAll(CAPTCHA_SELECTORS);
+      var els = queryAllDeep(CAPTCHA_SELECTORS);
       for (var i = 0; i < els.length; i++) {
         if (isVis(els[i])) return true;
       }
@@ -640,7 +708,7 @@
       if (opts.key) clicked[opts.key] = true;
       markClicked(el);
       lastActionAt = Date.now();
-      setStatus(opts.label || 'Clicking...');
+      setStatus(opts.label || 'Clicking...', opts.allowNav ? 'ok' : 'info');
       el.scrollIntoView({ behavior: 'auto', block: 'center' });
 
       if (opts.allowNav) document.dispatchEvent(new CustomEvent('__t3x_allow_nav'));
@@ -651,6 +719,8 @@
         var b1 = document.getElementById('btn1');
         var fallbackHref =
           (anchor && isHrefReady(anchor.getAttribute('href')) ? anchor.href : '') ||
+          getDataHref(el) ||
+          getDataHref(anchor) ||
           (el.id === 'btn7' && b1 && isHrefReady(b1.getAttribute('href')) ? b1.href : '');
         if (fallbackHref) setTimeout(function () { window.location.href = fallbackHref; }, 700);
       }
@@ -663,6 +733,13 @@
       if (el.querySelector('#__t3x_hud, #startCountdownBtn, #btn6, #btn7, #btn1, #ce-time, #tp-time, #link1s-time, .get-link, #wpsafe-link')) return false;
       if (el.querySelector(CAPTCHA_SELECTORS)) return false;
       return true;
+    }
+
+    function neutralizeOverlayNode(ov) {
+      ov.style.setProperty('display', 'none', 'important');
+      ov.style.setProperty('pointer-events', 'none', 'important');
+      if (document.body) document.body.style.overflow = '';
+      if (document.documentElement) document.documentElement.style.overflow = '';
     }
 
     function closeAdOverlays() {
@@ -681,12 +758,34 @@
       var candidates = document.querySelectorAll(OVERLAY_HINT_SELECTOR);
       for (var j = 0; j < candidates.length; j++) {
         var ov = candidates[j];
-        if (!isVis(ov) || !isSafeOverlayToClose(ov)) continue;
+        if (!ov || !isSafeOverlayToClose(ov)) continue;
         var st = getComputedStyle(ov);
+        if (st.display === 'none' || st.visibility === 'hidden' || st.pointerEvents === 'none') continue;
         if (st.position !== 'fixed') continue;
-        if ((Number(st.zIndex) || 0) < 900) continue;
+        var z = Number(st.zIndex) || 0;
+        if (z < 500) continue;
         var rect = ov.getBoundingClientRect();
         if (rect.width < vw * 0.5 || rect.height < vh * 0.45) continue;
+
+        // Neutralize transparent / opacity:0 full-screen clickjacking popunder shields
+        var isTransparentClickjack =
+          rect.width >= vw * 0.65 &&
+          rect.height >= vh * 0.65 &&
+          (st.opacity === '0' || st.backgroundColor === 'rgba(0, 0, 0, 0)' || st.backgroundColor === 'transparent') &&
+          (ov.textContent || '').trim().length === 0;
+        if (isTransparentClickjack) {
+          neutralizeOverlayNode(ov);
+          return true;
+        }
+
+        if (st.opacity === '0' || z < 900) continue;
+
+        // Dismiss anti-adblock overlays
+        var ovMeta = (ov.id + ' ' + ov.className).toLowerCase();
+        if (/adblock/.test(ovMeta) || /adblock\s*detect|disable\s*adblock/i.test((ov.textContent || '').slice(0, 200))) {
+          neutralizeOverlayNode(ov);
+          return true;
+        }
 
         var inner = ov.querySelectorAll('button, a, span, div, [role="button"]');
         for (var k = 0; k < inner.length; k++) {
@@ -701,19 +800,13 @@
             triggerRealClick(c, false);
           }
           setTimeout(function (targetOv) {
-            if (targetOv && isVis(targetOv)) {
-              targetOv.style.setProperty('display', 'none', 'important');
-              if (document.body) document.body.style.overflow = '';
-              if (document.documentElement) document.documentElement.style.overflow = '';
-            }
+            if (targetOv && isVis(targetOv)) neutralizeOverlayNode(targetOv);
           }, isExternalTrap ? 0 : 150, ov);
           return true;
         }
 
         if (ov.querySelector('ins.adsbygoogle, [id^="div-gpt-ad"], [id^="aswift"], iframe[src*="doubleclick"], iframe[src*="googlesyndication"], iframe[src*="safeframe"]')) {
-          ov.style.setProperty('display', 'none', 'important');
-          if (document.body) document.body.style.overflow = '';
-          if (document.documentElement) document.documentElement.style.overflow = '';
+          neutralizeOverlayNode(ov);
           return true;
         }
       }
@@ -754,7 +847,7 @@
       if (paused) return;
 
       if (hasCaptcha()) {
-        setStatus('CAPTCHA — solve manually');
+        setStatus('CAPTCHA — solve manually', 'warn');
         return;
       }
 
@@ -800,10 +893,13 @@
       if (dlEl && isButtonEnabled(dlEl, false) && triggerStep(dlEl, { label: 'Clicking Download Link...', allowNav: true })) return;
 
       // 4. Final destination selectors (AdLinkFly .get-link / WP Safelink #wpsafe-link a / #getlink)
-      var finalEl = document.querySelector(FINAL_LINK_SELECTORS);
-      if (finalEl && !clickedNodes.has(finalEl) && isButtonEnabled(finalEl, true)) {
-        triggerStep(finalEl, { key: 'final_selector', label: 'Opening Get Link...', allowNav: true });
-        return;
+      var finalMatches = queryAllDeep(FINAL_LINK_SELECTORS);
+      for (var fi = 0; fi < finalMatches.length; fi++) {
+        var finalEl = finalMatches[fi];
+        if (!clickedNodes.has(finalEl) && isButtonEnabled(finalEl, true)) {
+          triggerStep(finalEl, { key: 'final_selector_' + fi, label: 'Opening Get Link...', allowNav: true });
+          return;
+        }
       }
 
       // 5. Explicit "GO TO LINK - CLICK OPEN" / "GO TO LINK" / "OPEN LINK"
@@ -869,6 +965,7 @@
 
     disableBtn.addEventListener('click', function () {
       clearInterval(iv);
+      document.removeEventListener('keydown', onHotKey, true);
       try {
         localStorage.setItem(BLOCK_KEY, '1');
         localStorage.removeItem(SITE_KEY);
@@ -879,27 +976,38 @@
     });
   }
 
+  var activeProbe = null;
+
   function bootOnReady() {
-    if (isBlockedSite()) return;
+    if (isBlockedSite() || document.getElementById('__t3x_hud')) return;
     if (isRememberedSafelink() || pageHasSafelinkContext()) {
+      if (activeProbe) {
+        clearTimeout(activeProbe);
+        activeProbe = null;
+      }
       startHelper();
       return;
     }
+    if (activeProbe) return;
     var checks = 0;
-    var probe = setInterval(function () {
-      checks++;
-      if (isBlockedSite()) {
-        clearInterval(probe);
-        return;
-      }
-      if (pageHasSafelinkContext()) {
-        clearInterval(probe);
-        startHelper();
-      } else if (checks >= 15) {
-        clearInterval(probe);
-      }
-    }, 1000);
+    function scheduleProbe() {
+      var delay = checks < 6 ? 500 : 1000;
+      activeProbe = setTimeout(function () {
+        activeProbe = null;
+        checks++;
+        if (isBlockedSite() || document.getElementById('__t3x_hud')) return;
+        if (pageHasSafelinkContext()) {
+          startHelper();
+        } else if (checks < 18) {
+          scheduleProbe();
+        }
+      }, delay);
+    }
+    scheduleProbe();
   }
+
+  window.addEventListener('popstate', bootOnReady);
+  window.addEventListener('hashchange', bootOnReady);
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', bootOnReady);

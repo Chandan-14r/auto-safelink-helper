@@ -4,12 +4,12 @@ A lightweight Tampermonkey / Violentmonkey userscript that cleans ad overlays on
 
 ## Features
 
-- **Strict Safelink Auto-Detection:** Only activates on pages matching known safelink patterns (won't interfere with normal web apps).
-- **Ad & Overlay Cleanup:** Stubs GPT / AdSense ad slots, removes popup redirects, dismisses full-screen ad vignettes (`Close`), and clears `"Click Image Wait"` blurs.
+- **Strict Safelink Auto-Detection:** Only activates on pages matching known safelink patterns (including SPAs via `popstate`/`hashchange`, and open Shadow DOM components) without interfering with normal web apps.
+- **Ad, Anti-AdBlock & Clickjack Cleanup:** Stubs GPT / AdSense ad slots and anti-adblock globals (`canRunAds`, `isAdBlockActive`), strips full-screen ad vignettes (`Close`), transparent clickjack shields, and `"Click Image Wait"` blurs.
 - **Background-Tab Keep-Alive:** Overrides `document.hidden` / `visibilityState` and updates the browser tab title with the live countdown so timers keep running while you use other tabs.
-- **Multi-Flow Support (v3.0):** Handles `Tab Scroll Down` / scroll-reveal buttons, `I'M NOT ROBOT` (Blogger/WP text & image buttons), `KLIK 2X` / `Dual Tap To "Go To Link"` / `GENERATE LINK`, `LINK DOWNLOAD`, `Click here to continue`, `GO TO LINK - CLICK OPEN`, `Get Link` (AdLinkFly), WP Safelink (`#wpsafe-generate` / `#wpsafe-link`), and VPLink/AroLink (`#ce-time` / `#link1s-time` / `#tp-time` / `#startCountdownBtn` / `#btn6` / `#btn7`) steps.
+- **Multi-Flow Support (v3.1):** Handles `Tab Scroll Down` / scroll-reveal buttons, `I'M NOT ROBOT` (Blogger/WP text & image buttons), `KLIK 2X` / `Dual Tap To "Go To Link"` / `GENERATE LINK`, `LINK DOWNLOAD`, `Click here to continue`, `GO TO LINK - CLICK OPEN`, `Get Link` (AdLinkFly), WP Safelink (`#wpsafe-generate` / `#wpsafe-link`), `data-url`/`data-href` attributes, and VPLink/AroLink (`#ce-time` / `#link1s-time` / `#tp-time` / `#startCountdownBtn` / `#btn6` / `#btn7`) steps.
 - **CAPTCHA & Human-Check Safety:** Automatically pauses and alerts you (`CAPTCHA — solve manually`) if a real reCAPTCHA, hCaptcha, Cloudflare Turnstile, Altcha, Arkose, or "Verify you are human" challenge appears.
-- **Live HUD Controls:** Switch speed (`1x` default, `1.5x`, `2x`, `3x`), pause/resume auto-clicking (`⏸` / `▶`), or click `✕` to permanently disable the helper on any site.
+- **Live HUD Controls:** Status indicator dot (`blue` active, `amber` paused/CAPTCHA, `green` opening destination), speed selector (`1x` default, `1.5x`, `2x`, `3x`), pause/resume (`⏸` / `▶` or `Alt+P`), and per-site disable (`✕`).
 
 ## Installation (Chrome / Edge with Tampermonkey)
 
