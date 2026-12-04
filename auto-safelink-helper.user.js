@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Auto Safelink Helper
 // @namespace    https://github.com/Chandan-14r/auto-safelink-helper
-// @version      3.3
-// @description  Comprehensive safelink auto-helper: cleans ad & clickjack overlays, neutralizes anti-adblock traps, traverses Shadow DOM, keeps timers active in background tabs, and pauses on CAPTCHAs.
+// @version      3.4
+// @description  Comprehensive safelink auto-helper: cleans ad & clickjack overlays, neutralizes anti-adblock traps, traverses Shadow DOM, keeps timers active in background tabs, supports mobile touch HUD, and pauses on CAPTCHAs.
 // @author       Chandan-14r
 // @license      MIT
 // @match        *://*/*
@@ -442,19 +442,22 @@
     style.textContent = [
       '#gcont,#adOverlay,#ggd-container,#gads,#overcn,#block-cont-1,#loading-container,#blocks-code,#blockcont,#contntblock,#continue1,#bottmtxt,.ad-container,.code-block-2,.gAd,.gCn,[id^="div-gpt-ad"],[id^="google_ads"],[id^="aswift"],ins.adsbygoogle,.adsbygoogle,[data-ad-slot],[data-ad-client],iframe[id^="google_ads"],iframe[name^="google_ads"],iframe[id^="aswift"],iframe[src*="doubleclick"],iframe[src*="googlesyndication"],iframe[src*="safeframe"],div[id^="google_rewarded"]{display:none!important;visibility:hidden!important;height:0!important;min-height:0!important;pointer-events:none!important;}',
       '#ce-wait1,#btn6,#btn7,#btn1,#startCountdownBtn,.get-link,a.get-link,#wpsafe-link{filter:none!important;pointer-events:auto!important;opacity:1!important;}',
-      '#__t3x_hud{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:2147483647;display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 24px);padding:8px 12px;border-radius:12px;background:#0f172a;color:#f8fafc;border:1px solid #334155;box-shadow:0 10px 28px rgba(0,0,0,0.45);font:600 13px/1.3 system-ui,-apple-system,sans-serif;box-sizing:border-box;}',
+      '#__t3x_hud{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:2147483647;display:flex;align-items:center;gap:8px;flex-wrap:nowrap;justify-content:center;max-width:calc(100vw - 20px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));padding:8px 12px;border-radius:12px;background:#0f172a;color:#f8fafc;border:1px solid #334155;box-shadow:0 10px 28px rgba(0,0,0,0.45);font:600 13px/1.3 system-ui,-apple-system,sans-serif;box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;}',
       '#__t3x_dot{width:8px;height:8px;border-radius:999px;background:#38bdf8;flex-shrink:0;transition:background-color 0.2s ease-out;}',
       '#__t3x_hud[data-tone="warn"] #__t3x_dot{background:#f59e0b;}',
       '#__t3x_hud[data-tone="ok"] #__t3x_dot{background:#10b981;}',
-      '#__t3x_status{color:#38bdf8;white-space:nowrap;}',
+      '#__t3x_status{color:#38bdf8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto;}',
       '#__t3x_hud[data-tone="warn"] #__t3x_status{color:#fbbf24;}',
       '#__t3x_hud[data-tone="ok"] #__t3x_status{color:#34d399;}',
-      '.__t3x_pills{display:inline-flex;gap:4px;align-items:center;}',
-      '.__t3x_btn{appearance:none;border:1px solid #334155;background:#1e293b;color:#e2e8f0;border-radius:8px;padding:4px 9px;font:700 12px/1.2 system-ui,sans-serif;cursor:pointer;transition:transform 0.12s ease-out,background-color 0.15s ease-out,border-color 0.15s ease-out;}',
+      '.__t3x_pills{display:inline-flex;gap:6px;align-items:center;flex-shrink:0;}',
+      '.__t3x_btn{appearance:none;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;border:1px solid #334155;background:#1e293b;color:#e2e8f0;border-radius:8px;padding:4px 9px;font:700 12px/1.2 system-ui,sans-serif;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:transform 0.12s ease-out,background-color 0.15s ease-out,border-color 0.15s ease-out;}',
       '.__t3x_btn:active{transform:scale(0.96);}',
       '.__t3x_btn:focus-visible{outline:2px solid #38bdf8;outline-offset:2px;}',
       '.__t3x_btn[aria-pressed="true"]{background:#0284c7;border-color:#38bdf8;color:#fff;}',
       '.__t3x_ctrl{background:#334155;color:#cbd5e1;padding:4px 8px;}',
+      '.__t3x_ctrl[data-armed="true"]{background:#b91c1c;border-color:#f87171;color:#fff;}',
+      '@media (hover:hover) and (pointer:fine){.__t3x_ctrl:not([data-armed="true"]):not([aria-pressed="true"]):hover{background:#475569;border-color:#64748b;}}',
+      '@media (pointer:coarse){#__t3x_hud{padding:8px 10px;gap:8px;}.__t3x_pills{gap:8px;}.__t3x_ctrl{min-width:38px;min-height:38px;padding:6px 10px;font-size:14px;}}',
       '@media (prefers-reduced-motion:reduce){.__t3x_btn,#__t3x_dot{transition:none;}}'
     ].join('\n');
     (document.head || document.documentElement).appendChild(style);
@@ -477,6 +480,23 @@
     pills.className = '__t3x_pills';
 
     var paused = false;
+    var lastStatusMsg = 'Helper Ready';
+    var lastStatusTone = 'info';
+    var disableArmed = false;
+    var disableArmTimer = null;
+
+    function renderStatus(msg, tone) {
+      statusEl.textContent = msg;
+      hud.dataset.tone = tone || 'info';
+      document.title = '[' + msg + '] ' + baseTitle;
+    }
+
+    function setStatus(msg, tone) {
+      lastStatusMsg = msg;
+      lastStatusTone = tone || 'info';
+      if (!disableArmed) renderStatus(lastStatusMsg, lastStatusTone);
+    }
+
     var pauseBtn = document.createElement('button');
     pauseBtn.type = 'button';
     pauseBtn.className = '__t3x_btn __t3x_ctrl';
@@ -484,11 +504,41 @@
     pauseBtn.title = 'Pause/Resume auto-clicking (Alt+P)';
     pauseBtn.setAttribute('aria-label', 'Pause or resume auto-clicking');
     pauseBtn.setAttribute('aria-pressed', 'false');
+
+    var disableBtn = document.createElement('button');
+    disableBtn.type = 'button';
+    disableBtn.className = '__t3x_btn __t3x_ctrl';
+    disableBtn.textContent = '\u2715';
+
+    function clearDisableArmTimer() {
+      if (disableArmTimer) {
+        clearTimeout(disableArmTimer);
+        disableArmTimer = null;
+      }
+    }
+
+    function setDisableButtonArmed(armed) {
+      disableArmed = armed;
+      disableBtn.dataset.armed = armed ? 'true' : 'false';
+      disableBtn.title = armed ? 'Tap again to disable on this site' : 'Disable helper on this site';
+      disableBtn.setAttribute('aria-label', armed ? 'Confirm disable helper on this site' : 'Disable helper on this site');
+    }
+
+    function disarmDisable() {
+      clearDisableArmTimer();
+      if (!disableArmed) return;
+      setDisableButtonArmed(false);
+      renderStatus(lastStatusMsg, lastStatusTone);
+    }
+
+    setDisableButtonArmed(false);
+
     function togglePause() {
+      disarmDisable();
       paused = !paused;
       pauseBtn.textContent = paused ? '\u25B6' : '\u23F8';
       pauseBtn.setAttribute('aria-pressed', paused ? 'true' : 'false');
-      setStatus(paused ? 'Paused (Alt+P)' : 'Resumed', paused ? 'warn' : 'info');
+      setStatus(paused ? 'Paused' : 'Resumed', paused ? 'warn' : 'info');
     }
     pauseBtn.addEventListener('click', togglePause);
     pills.appendChild(pauseBtn);
@@ -501,24 +551,12 @@
     }
     document.addEventListener('keydown', onHotKey, true);
 
-    var disableBtn = document.createElement('button');
-    disableBtn.type = 'button';
-    disableBtn.className = '__t3x_btn __t3x_ctrl';
-    disableBtn.textContent = '\u2715';
-    disableBtn.title = 'Disable helper on this site';
-    disableBtn.setAttribute('aria-label', 'Disable helper on this site');
     pills.appendChild(disableBtn);
 
     hud.appendChild(dotEl);
     hud.appendChild(statusEl);
     hud.appendChild(pills);
     (document.body || document.documentElement).appendChild(hud);
-
-    function setStatus(msg, tone) {
-      statusEl.textContent = msg;
-      hud.dataset.tone = tone || 'info';
-      document.title = '[' + msg + '] ' + baseTitle;
-    }
 
     function killAds(scanPrompts) {
       try {
@@ -567,6 +605,31 @@
       return el;
     }
 
+    function dispatchPressCycle(target) {
+      var hasPointer = typeof PointerEvent === 'function';
+      var isCoarse = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || (navigator.maxTouchPoints > 0);
+      var pointerType = isCoarse ? 'touch' : 'mouse';
+      var events = [
+        ['pointerdown', true],
+        ['mousedown', false],
+        ['pointerup', true],
+        ['mouseup', false],
+        ['click', false]
+      ];
+      for (var i = 0; i < events.length; i++) {
+        var name = events[i][0];
+        var isPointer = events[i][1];
+        if (isPointer && !hasPointer) continue;
+        try {
+          var evt = isPointer
+            ? new PointerEvent(name, { bubbles: true, cancelable: true, view: window, pointerType: pointerType, isPrimary: true })
+            : new MouseEvent(name, { bubbles: true, cancelable: true, view: window });
+          target.dispatchEvent(evt);
+        } catch (e) {}
+      }
+      try { target.click(); } catch (e) {}
+    }
+
     function triggerRealClick(el, sendDblClick) {
       var target = getClickTarget(el);
       var b1 = document.getElementById('btn1');
@@ -578,21 +641,11 @@
       if (form) form.target = '_self';
       target.removeAttribute('target');
 
-      ['mousedown', 'mouseup', 'click'].forEach(function (type) {
-        try {
-          target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
-        } catch (e) {}
-      });
-      try { target.click(); } catch (e) {}
+      dispatchPressCycle(target);
 
       if (sendDblClick) {
         setTimeout(function () {
-          ['mousedown', 'mouseup', 'click'].forEach(function (type) {
-            try {
-              target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
-            } catch (e) {}
-          });
-          try { target.click(); } catch (e) {}
+          dispatchPressCycle(target);
           try {
             target.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, view: window }));
           } catch (e) {}
@@ -626,7 +679,11 @@
       markClicked(el);
       lastActionAt = Date.now();
       setStatus(opts.label || 'Clicking...', opts.allowNav ? 'ok' : 'info');
-      el.scrollIntoView({ behavior: 'auto', block: 'center' });
+      try {
+        el.scrollIntoView({ behavior: 'auto', block: 'center' });
+      } catch (e) {
+        try { el.scrollIntoView(); } catch (e2) {}
+      }
 
       if (opts.allowNav) document.dispatchEvent(new CustomEvent('__t3x_allow_nav'));
       triggerRealClick(el, !!opts.dblClick);
@@ -916,6 +973,14 @@
     }, 400);
 
     disableBtn.addEventListener('click', function () {
+      if (!disableArmed) {
+        setDisableButtonArmed(true);
+        renderStatus('Tap \u2715 again to disable', 'warn');
+        disableArmTimer = setTimeout(disarmDisable, 2500);
+        return;
+      }
+      clearDisableArmTimer();
+      disableArmed = false;
       clearInterval(iv);
       if (tooEarlyRetryTimer) clearInterval(tooEarlyRetryTimer);
       document.removeEventListener('keydown', onHotKey, true);
