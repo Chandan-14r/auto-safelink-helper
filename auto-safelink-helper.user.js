@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Auto Safelink Helper
 // @namespace    https://github.com/Chandan-14r/auto-safelink-helper
-// @version      3.1
+// @version      3.2
 // @description  Comprehensive safelink auto-helper: cleans ad & clickjack overlays, neutralizes anti-adblock traps, traverses Shadow DOM, keeps timers active in background tabs, and pauses on CAPTCHAs.
 // @author       Chandan-14r
 // @license      MIT
@@ -18,7 +18,7 @@
   var SPEED_KEY = '__t3x_spd_v30';
   var SITE_KEY = '__t3x_site_v30';
   var BLOCK_KEY = '__t3x_block';
-  var KNOWN_HOSTS = /(^|\.)(pipefitter\.in|sarkariresultus\.com|vipshort\.(link|in|net)|viplink\.(in|net)|short\.vip|shrinkme\.io|gplinks\.co|shortzy\.net|financeyogi\.net|arolink\.in|vplink\.in)$/i;
+  var KNOWN_HOSTS = /(^|\.)(pipefitter\.in|sarkariresultus\.com|portalresult\.in|24jobkhabar\.in|mytpguide\.com|gadinow\.in|zaikahub\.com|gadgetsaurgadiyan\.com|strictstrategies\.com|jobvira\.in|jobskiki\.in|entiredust\.in|targetssc\.com|sarkarijobcorner\.com|jobsarkar\.in|reportage\.media|vipshort\.(link|in|net)|viplink\.(in|net)|vplinks?\.(in|com)|arlinks\.in|arolinks\.com|shortxlinks\.com|mahitimantra\.com|adrinolinks\.in|short\.vip|shrinkme\.(io|click)|shrinkearn\.com|earnlinks?\.in|earn4link\.in|short4cash\.com|tipsguru\.in|tpi\.li|financeehelp\.com|gplinks\.co|shortzy\.net|financeyogi\.net|arolink\.in)$/i;
 
   function isBlockedSite() {
     try {
@@ -214,24 +214,28 @@
 
   var SAFELINK_IDS = [
     'ce-time', 'link1s-time', 'tp-time', 'ce-wait1', 'startCountdownBtn',
-    'btn6', 'btn7', 'cross-snp2', 'tp-snp2',
+    'btn6', 'btn7', 'cross-snp2', 'tp-snp2', 'rtg-snp2', 'rtg',
     'generate-btn', 'generatelink', 'gotolink', 'yuidea', 'btn-robot', 'notrobot',
-    'wpsafe-generate', 'wpsafe-link', 'go-link', 'getlink', 'get-link', 'final-link'
+    'wpsafe-generate', 'wpsafe-link', 'wpsafe-second-post-data',
+    'go-link', 'getlink', 'getlink1', 'get-link', 'final-link', 'j-next', 'j-next-form'
   ];
   var SAFELINK_SELECTORS = [
     '.generate-img', '.generate-link', '.safelink-btn', '.btn-safelink',
     '.btn-robot', '.klik2x', '.get-link', 'a.get-link', '.wpsafe-link',
     '#generate-btn', '#generatelink', '#gotolink', '#yuidea',
-    '#wpsafe-generate', '#wpsafe-link', '#go-link', '#getlink', '#get-link', '#final-link'
+    '#wpsafe-generate', '#wpsafe-link', '#wpsafe-second-post-data', 'input[name="newwpsafelink"]',
+    '#rtg-snp2', 'form#rtg', '#getlink1', '#j-next', 'form#j-next-form',
+    '#go-link', '#getlink', '#get-link', '#final-link'
   ].join(', ');
 
   var VERIFY_STEP_IDS = ['startCountdownBtn', 'btn6', 'verifyBtn', 'btn-verify', 'verify'];
   var CONTINUE_STEP_IDS = [
-    'btn7', 'cross-snp2', 'tp-snp2', 'gotolink', 'showlink',
-    'go-link', 'btn-continue', 'continueBtn', 'skip-btn', 'skip_btn'
+    'btn7', 'cross-snp2', 'tp-snp2', 'rtg-snp2', 'gotolink', 'showlink',
+    'go-link', 'getlink1', 'j-next', 'btn-continue', 'continueBtn', 'skip-btn', 'skip_btn'
   ];
+  var STEP_FORM_IDS = ['rtg', 'j-next-form'];
   var FINAL_LINK_SELECTORS = [
-    'a.get-link', 'button.get-link', '.get-link a', 'a#getlink', 'a#get-link', 'a#get_link', 'a.getlink',
+    'a.get-link', 'button.get-link', '.get-link a', 'a#getlink', 'a#getlink1', 'a#get-link', 'a#get_link', 'a.getlink',
     '#wpsafe-link a', '#wpsafe-link button', '.wpsafe-link a', 'a.wpsafe-link',
     'a#final-link', 'a#go-link', 'button#final-link', 'button#go-link'
   ].join(', ');
@@ -256,7 +260,7 @@
     'iframe[src*="challenges.cloudflare.com"]', 'iframe[src*="arkoselabs"]',
     'iframe[src*="funcaptcha"]', 'iframe[title*="challenge" i]',
     '.cf-turnstile', '.g-recaptcha', '.h-captcha', 'altcha-widget',
-    '#challenge-form', '#cf-please-wait', '[data-sitekey]'
+    '#challenge-form', '#cf-please-wait', '#captchaShortlink', '[data-sitekey]'
   ].join(',');
 
   var OVERLAY_HINT_SELECTOR = 'body > div, body > section, body > aside, body > a, [id*="overlay" i], [class*="overlay" i], [id*="modal" i], [class*="modal" i], [id*="popup" i], [class*="popup" i], [id*="vignette" i], [class*="vignette" i], [id*="adblock" i], [class*="adblock" i]';
@@ -834,6 +838,7 @@
     var shapeRobotDone = false;
     var shapeKlikDone = false;
     var klikDone = false;
+    var tooEarlyRetryTimer = null;
     var allowShapeFallback = KNOWN_HOSTS.test(location.hostname) || isBlogSafelinkEnv();
     var tickCount = 0;
 
@@ -850,6 +855,24 @@
         setStatus('CAPTCHA — solve manually', 'warn');
         return;
       }
+
+      // Recover cleanly on "Too early" pages with a standard 10s reload (only once)
+      if (!tooEarlyRetryTimer && /too early/i.test(document.title || '')) {
+        var secsLeft = 10;
+        setStatus('Too early — reloading in ' + secsLeft + 's', 'warn');
+        tooEarlyRetryTimer = setInterval(function () {
+          if (paused) return;
+          secsLeft--;
+          if (secsLeft <= 0) {
+            clearInterval(tooEarlyRetryTimer);
+            location.reload();
+          } else {
+            setStatus('Too early — reloading in ' + secsLeft + 's', 'warn');
+          }
+        }, 1000);
+        return;
+      }
+      if (tooEarlyRetryTimer) return;
 
       var waitBox = document.getElementById('ce-wait1');
       if (waitBox && !isVis(waitBox)) waitBox.style.display = 'block';
@@ -924,6 +947,22 @@
         return;
       }
 
+      // 6b. Named step forms (e.g., sarkariresultus #rtg / shrinkme #j-next-form) when no CAPTCHA inside
+      for (var sfi = 0; sfi < STEP_FORM_IDS.length; sfi++) {
+        var sf = document.getElementById(STEP_FORM_IDS[sfi]);
+        if (sf && sf.tagName === 'FORM' && !clickedNodes.has(sf) && !sf.querySelector(CAPTCHA_SELECTORS)) {
+          clickedNodes.add(sf);
+          lastActionAt = Date.now();
+          sf.target = '_self';
+          setStatus('Submitting step form...', 'ok');
+          document.dispatchEvent(new CustomEvent('__t3x_allow_nav'));
+          try {
+            sf.submit();
+          } catch (e) {}
+          return;
+        }
+      }
+
       // 7. Generic "Click here to continue" / "Continue" (bare "Continue" requires interactive button/link)
       var contBtn =
         findButtonByTexts(CONT_SAFE_TEXTS, false, clickedNodes) ||
@@ -965,6 +1004,7 @@
 
     disableBtn.addEventListener('click', function () {
       clearInterval(iv);
+      if (tooEarlyRetryTimer) clearInterval(tooEarlyRetryTimer);
       document.removeEventListener('keydown', onHotKey, true);
       try {
         localStorage.setItem(BLOCK_KEY, '1');
