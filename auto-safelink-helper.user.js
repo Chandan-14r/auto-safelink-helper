@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Auto Safelink Helper
 // @namespace    https://github.com/Chandan-14r/auto-safelink-helper
-// @version      3.2
+// @version      3.3
 // @description  Comprehensive safelink auto-helper: cleans ad & clickjack overlays, neutralizes anti-adblock traps, traverses Shadow DOM, keeps timers active in background tabs, and pauses on CAPTCHAs.
 // @author       Chandan-14r
 // @license      MIT
@@ -14,8 +14,6 @@
 (function () {
   'use strict';
 
-  var DEFAULT_SPEED = 1;
-  var SPEED_KEY = '__t3x_spd_v30';
   var SITE_KEY = '__t3x_site_v30';
   var BLOCK_KEY = '__t3x_block';
   var KNOWN_HOSTS = /(^|\.)(pipefitter\.in|sarkariresultus\.com|portalresult\.in|24jobkhabar\.in|mytpguide\.com|gadinow\.in|zaikahub\.com|gadgetsaurgadiyan\.com|strictstrategies\.com|jobvira\.in|jobskiki\.in|entiredust\.in|targetssc\.com|sarkarijobcorner\.com|jobsarkar\.in|reportage\.media|vipshort\.(link|in|net)|viplink\.(in|net)|vplinks?\.(in|com)|arlinks\.in|arolinks\.com|shortxlinks\.com|mahitimantra\.com|adrinolinks\.in|short\.vip|shrinkme\.(io|click)|shrinkearn\.com|earnlinks?\.in|earn4link\.in|short4cash\.com|tipsguru\.in|tpi\.li|financeehelp\.com|gplinks\.co|shortzy\.net|financeyogi\.net|arolink\.in)$/i;
@@ -40,24 +38,14 @@
   }
 
   // ─── MAIN WORLD ENGINE ───────────────────────────────────────────────────────
-  function installMainEngine(initialSpeed, speedKey) {
+  function installMainEngine() {
     if (window.__t3xMain) return;
     window.__t3xMain = true;
 
-    var saved = Number(initialSpeed) || 1;
-    try {
-      var raw = localStorage.getItem(speedKey);
-      if (raw && Number(raw) >= 1) saved = Number(raw);
-    } catch (e) {}
-
-    var speed = saved;
     var allowNav = false;
     var origSetTimeout = window.setTimeout;
-    var origSetInterval = window.setInterval;
-    var origClearInterval = window.clearInterval;
-    var trackedIntervals = [];
 
-    if (document.documentElement) document.documentElement.dataset.t3xSpeed = String(speed);
+    if (document.documentElement) document.documentElement.dataset.t3xMain = '1';
 
     try {
       Object.defineProperty(document, 'hidden', { get: function () { return false; }, configurable: true });
@@ -70,55 +58,10 @@
     document.addEventListener('visibilitychange', stopVis, true);
     document.addEventListener('webkitvisibilitychange', stopVis, true);
 
-    window.__t3xSetSpeed = function (n) {
-      var num = Number(n);
-      if (!(num >= 1)) return;
-      speed = num;
-      try { localStorage.setItem(speedKey, String(speed)); } catch (e) {}
-      if (document.documentElement) document.documentElement.dataset.t3xSpeed = String(speed);
-
-      var alive = [];
-      trackedIntervals.forEach(function (item) {
-        try { origClearInterval.call(window, item.id); } catch (e) {}
-        try {
-          var newScaled = Math.max(16, Math.round(item.origDelay / speed));
-          item.id = origSetInterval.apply(window, [item.fn, newScaled].concat(item.args));
-          alive.push(item);
-        } catch (e) {}
-      });
-      trackedIntervals = alive;
-    };
-
-    document.addEventListener('__t3x_set_speed', function (e) {
-      if (e && e.detail) window.__t3xSetSpeed(e.detail);
-    });
     document.addEventListener('__t3x_allow_nav', function () {
       allowNav = true;
       origSetTimeout.call(window, function () { allowNav = false; }, 900);
     });
-
-    window.setInterval = function (fn, delay) {
-      var d = Number(delay) || 0;
-      var scaled = speed > 1 && d >= 900 ? Math.max(16, Math.round(d / speed)) : d;
-      var args = Array.prototype.slice.call(arguments, 2);
-      var id = origSetInterval.apply(window, [fn, scaled].concat(args));
-      if (d >= 900 && typeof fn === 'function') {
-        trackedIntervals.push({ id: id, fn: fn, origDelay: d, args: args });
-      }
-      return id;
-    };
-
-    window.setTimeout = function (fn, delay) {
-      var d = Number(delay) || 0;
-      var scaled = speed > 1 && d >= 900 ? Math.max(16, Math.round(d / speed)) : d;
-      var args = Array.prototype.slice.call(arguments, 2);
-      return origSetTimeout.apply(window, [fn, scaled].concat(args));
-    };
-
-    window.clearInterval = function (id) {
-      trackedIntervals = trackedIntervals.filter(function (item) { return item.id !== id; });
-      return origClearInterval.call(window, id);
-    };
 
     window.open = function (url) {
       if (allowNav && url && typeof url === 'string' && url !== 'about:blank' && !url.startsWith('javascript:')) {
@@ -155,8 +98,8 @@
     window.adsbygoogle = { loaded: true, push: function () {} };
   }
 
-  function injectMainEngine(speed, speedKey) {
-    var payload = '(' + installMainEngine.toString() + ')(' + JSON.stringify(speed) + ',' + JSON.stringify(speedKey) + ');';
+  function injectMainEngine() {
+    var payload = '(' + installMainEngine.toString() + ')();';
     try {
       var target = document.head || document.documentElement;
       if (target) {
@@ -164,7 +107,7 @@
         s.textContent = payload;
         target.prepend(s);
         s.remove();
-        if (document.documentElement && document.documentElement.dataset.t3xSpeed) return;
+        if (document.documentElement && document.documentElement.dataset.t3xMain) return;
       }
     } catch (e) {}
     try {
@@ -173,7 +116,7 @@
   }
 
   if (isRememberedSafelink()) {
-    injectMainEngine(DEFAULT_SPEED, SPEED_KEY);
+    injectMainEngine();
   }
 
   // ─── DETECTION PATTERNS ──────────────────────────────────────────────────────
@@ -489,14 +432,9 @@
     if (document.getElementById('__t3x_hud') || isBlockedSite()) return;
 
     try { localStorage.setItem(SITE_KEY, '1'); } catch (e) {}
-    injectMainEngine(DEFAULT_SPEED, SPEED_KEY);
+    injectMainEngine();
 
     var baseTitle = document.title || 'Safelink';
-    var activeSpeed = DEFAULT_SPEED;
-    try {
-      var raw = localStorage.getItem(SPEED_KEY);
-      if (raw && Number(raw) >= 1) activeSpeed = Number(raw);
-    } catch (e) {}
 
     try { document.cookie = 'adcadg=1;path=/;max-age=3600'; } catch (e) {}
 
@@ -537,31 +475,6 @@
 
     var pills = document.createElement('span');
     pills.className = '__t3x_pills';
-
-    [1, 1.5, 2, 3].forEach(function (spd) {
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = '__t3x_btn';
-      btn.textContent = spd + 'x';
-      btn.dataset.spd = String(spd);
-      btn.setAttribute('aria-pressed', spd === activeSpeed ? 'true' : 'false');
-      btn.addEventListener('click', function () {
-        try {
-          var uw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-          if (typeof uw.__t3xSetSpeed === 'function') {
-            uw.__t3xSetSpeed(spd);
-          } else {
-            uw.document.dispatchEvent(new uw.CustomEvent('__t3x_set_speed', { detail: spd }));
-          }
-        } catch (e) {
-          document.dispatchEvent(new CustomEvent('__t3x_set_speed', { detail: spd }));
-        }
-        pills.querySelectorAll('button[data-spd]').forEach(function (b) {
-          b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
-        });
-      });
-      pills.appendChild(btn);
-    });
 
     var paused = false;
     var pauseBtn = document.createElement('button');
